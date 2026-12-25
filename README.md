@@ -1,6 +1,6 @@
 # Wahi Vaada (वही वादा, "the same promise")
 
-**Is the contract the same as the promise?** Try it: https://wahi-vaada.amplify.app
+**Is the contract the same as the promise?** Try it: https://wahi-vaada.amplify.app · Watch the 2-minute video: https://youtu.be/Bg8JZ-ZsfMo
 
 A worker in India is promised a job abroad on WhatsApp: electrician, 1,800 dirhams, food and room free. Weeks later a contract arrives in English. It says helper, 1,200 dirhams, food not included. Wahi Vaada puts the two side by side before anyone signs.
 
