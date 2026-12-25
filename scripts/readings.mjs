@@ -93,7 +93,7 @@ await Promise.all(chosen.map(async (p) => {
   }
   const t = Date.now(), res = await fetch(`${BASE}/api/read`, { method: 'POST', headers: { origin: BASE }, body: form }), body = await res.json().catch(() => ({ error: 'not json' }))
   const lines = [], terms = body.terms ?? {}
-  if (!res.ok) failed++, lines.push(`  FAILED ${res.status} ${JSON.stringify(body)}`)
+  if (!res.ok || body.error) failed++, lines.push(`  FAILED ${res.status} ${JSON.stringify(body)}`)
   else for (const k of new Set([...Object.keys(p.want), ...Object.keys(terms)])) {
     const w = p.want[k], got = terms[k]
     if (w !== undefined && !got) { missed++; lines.push(`  missed   ${k}, the paper says ${w}`) }

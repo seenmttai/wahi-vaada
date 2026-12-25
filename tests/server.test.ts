@@ -5,6 +5,7 @@ import { POST as records } from '@/app/api/records/route'
 import { familyKey, newSecret } from '@/lib/link'
 import { setRpc, type Rpc } from '@/lib/server/db'
 import { start } from '@/lib/server/local-db'
+import { slowJson } from '@/lib/server/http'
 import { firstOf, setModel } from '@/lib/server/reader'
 
 let db: Rpc
@@ -87,7 +88,7 @@ describe('reading', () => {
   })
   it('gives a clear error when the model is busy', async () => {
     setModel({ findTerms: async () => { throw Object.assign(new Error(), { name: 'ThrottlingException' }) } })
-    const r = await sendText('some message here'); expect(r.status).toBe(503); expect((await r.json()).error).toBe('busy')
+    expect(await (await sendText('some message here')).json()).toEqual({ error: 'busy' })
   })
   it('checks what is sent before paying for a reading', async () => {
     let asked = 0
@@ -108,6 +109,15 @@ describe('reading', () => {
   })
 })
 
+describe('slow answers', () => {
+  it('send something at once and stay valid JSON', async () => {
+    const res = slowJson(new Promise((r) => setTimeout(() => r({ found: 1 }), 30)), 5)
+    const reader = res.clone().body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(' ')
+    const text = await res.text(); expect(text.length).toBeGreaterThan(14); expect(JSON.parse(text)).toEqual({ found: 1 })
+  })
+})
+
 describe('waiting, and papers with many pages', () => {
   it('starts a second call when the first stalls, and never waits for ever', async () => {
     let n = 0
@@ -125,7 +135,7 @@ describe('waiting, and papers with many pages', () => {
     setModel({ copyPage: async (p) => { await new Promise((r) => setTimeout(r, p.bytes[3] === 1 ? 20 : 1)); return `page ${p.bytes[3]}` }, findTerms: async (_, text) => { seen = text; return [] } })
     const f = new FormData(); f.set('kind', 'contract')
     for (const n of [1, 2, 3]) f.append('photo', new File([new Uint8Array([0xff, 0xd8, 0xff, n])], 'p.jpg'))
-    expect((await read(new Request('http://app.test/api/read', { method: 'POST', headers: H, body: f }))).status).toBe(200)
+    expect(await (await read(new Request('http://app.test/api/read', { method: 'POST', headers: H, body: f }))).json()).toEqual({ terms: {}, found: 0 })
     expect(seen).toBe('page 1\npage 2\npage 3')
   })
 })

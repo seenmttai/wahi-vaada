@@ -1,5 +1,5 @@
 import { rpc } from '@/lib/server/db'
-import { fail, json, sameOrigin, visitorTag } from '@/lib/server/http'
+import { fail, sameOrigin, slowJson, visitorTag } from '@/lib/server/http'
 import { ReadError, firstOf, readPaper, type Photo } from '@/lib/server/reader'
 
 export const maxDuration = 60
@@ -45,10 +45,5 @@ export async function POST(req: Request) {
     return fail('offline', 503)
   }
 
-  try {
-    return json(await readPaper(kind, text, photos))
-  } catch (e) {
-    const code = e instanceof ReadError ? e.code : 'offline'
-    return fail(code, code === 'unreadable' ? 422 : 503)
-  }
+  return slowJson(readPaper(kind, text, photos).catch((e) => ({ error: e instanceof ReadError ? e.code : 'offline' })))
 }
