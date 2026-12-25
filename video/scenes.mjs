@@ -17,5 +17,6 @@ export const SCENES = [
   { id: 'end', card: 'end', say: 'Wahi Vaada. Check the promise, before you sign.' },
 ]
 
-const kind = process.env.REHEARSE ? 'mac' : 'polly'
+export const VOICE = process.env.VOICE ?? 'cgSgspJ2msm6clMCkdW9'
+const kind = process.env.REHEARSE ? 'mac' : VOICE
 export const voiceFile = (s) => new URL(`./out/${s.id}-${createHash('sha256').update(kind + s.say).digest('hex').slice(0, 8)}.mp3`, import.meta.url).pathname
