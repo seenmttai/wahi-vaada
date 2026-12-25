@@ -1,1 +1,7 @@
-$ aws amplifygen3 deploy -e production
+$ aws amplifygen3 deployment list
+DEPLOYMENT ID        ENVIRONMENT  STATUS     CREATED AT            URL
+7tjsesv79j (ACTIVE)  production   SUCCEEDED  2026-12-25 14:40 IST  https://7tjsesv79j--wahi-vaada.amplify.app
+7tr4ap1wlw (ACTIVE)  preview      SUCCEEDED  2026-12-25 14:38 IST  https://7tr4ap1wlw--wahi-vaada.amplify.app
+pamk6bxaqh           preview      SUCCEEDED  2026-12-25 14:36 IST  https://pamk6bxaqh--wahi-vaada.amplify.app
+p1xksq9xkr           preview      SUCCEEDED  2026-12-25 14:29 IST  https://p1xksq9xkr--wahi-vaada.amplify.app
+qcv7zis1zu           preview      SUCCEEDED  2026-12-25 14:25 IST  https://qcv7zis1zu--wahi-vaada.amplify.app
