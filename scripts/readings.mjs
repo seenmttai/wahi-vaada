@@ -53,6 +53,11 @@ const BN = `চাকরির চুক্তিপত্র (নমুনা)
 বিমান টিকিট: কোম্পানি দেবে
 পাসপোর্ট: কোম্পানির কাছে থাকবে`
 
+// A crowded page: eleven clauses about other things, with the terms at the end.
+const DENSE = Array.from({ length: 11 }, (_, i) => `${i + 1}. The Second Party shall follow the lawful rules of the First Party, take care of tools and safety equipment, report any accident to the site supervisor on the same day, and keep the information of the First Party private during and after this agreement. Any change to clause ${i + 1} has to be made in writing and signed by both sides.`).join('\n') + `
+12. Position: Steel Fixer. Employer: Sample Oasis Contracting WLL, Doha, Qatar. Basic salary QAR 1,200 per month and food allowance QAR 300 per month.
+13. The contract is for 24 months with probation of 3 months. The air ticket is paid by the Second Party. The passport stays with the employee.`
+
 const PAPERS = [
   { name: 'hinglish message', kind: 'promise', text: 'Bhai Sharjah me welder ka kaam hai. Salary 1500 dirham + 300 food allowance. Room company degi, duty 10 ghante. 2 saal ka contract. Visa free, ticket apna. Service charge 1.2 lakh lagega', want: { jobTitle: /welder/i, country: 'AE', payAmount: 1800, currency: 'AED', hoursPerDay: 10, contractMonths: 24, housing: 'employer', food: 'employer', visaCost: 'employer', ticket: 'worker', agentFee: 120000 }, maybe: { payPeriod: 'month' } },
   { name: 'very short message', kind: 'promise', text: 'Kuwait helper job, 90 KD, jaldi bolo', want: { jobTitle: /helper/i, country: 'KW', payAmount: 90, currency: 'KWD' }, maybe: { payPeriod: 'month' } },
@@ -66,6 +71,7 @@ const PAPERS = [
   { name: 'tamil photo', kind: 'contract', page: TA, want: { jobTitle: /paint|பெயின்ட/i, country: 'MY', payAmount: 1700, currency: 'MYR', payPeriod: 'month', hoursPerDay: 8, contractMonths: 24, housing: 'employer', food: 'worker' } },
   { name: 'bengali photo', kind: 'contract', page: BN, want: { jobTitle: /plumb|প্লাম্বার/i, country: 'SA', payAmount: 1400, currency: 'SAR', payPeriod: 'month', hoursPerDay: 10, contractMonths: 24, ticket: 'employer', passport: 'employer' } },
   { name: 'hindi message with little in it', kind: 'promise', text: 'ओमान में ड्राइवर चाहिए, 160 रियाल महीना, खाना अपना, रूम फ्री', want: { jobTitle: /driver|ड्राइवर/i, country: 'OM', payAmount: 160, currency: 'OMR', payPeriod: 'month', food: 'worker', housing: 'employer' } },
+  { name: 'crowded photo', kind: 'contract', page: DENSE, css: 'font-size:16px;line-height:1.4', want: { jobTitle: /steel/i, employer: /oasis/i, country: 'QA', payAmount: 1500, basicPay: 1200, currency: 'QAR', payPeriod: 'month', food: 'employer', contractMonths: 24, probationMonths: 3, ticket: 'worker', passport: 'worker' } },
   { name: 'photo of a shopping list', kind: 'contract', page: 'Milk 2 litre\nRice 5 kg\nOnions 1 kg\nSoap\nTea 250 g', want: {} },
 ]
 

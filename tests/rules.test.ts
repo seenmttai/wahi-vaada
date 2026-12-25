@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compareTerms, monthlyPay, sameText, type Comparison } from '@/lib/compare'
 import { parseTerms, redact, toLatinDigits, type TermKey, type Terms } from '@/lib/terms'
-import { numbersIn, verifyTerms, currencyIn, isAbout } from '@/lib/verify'
+import { numbersIn, verifyTerms, addAllowances, currencyIn, isAbout, sentenceAround } from '@/lib/verify'
 
 const t = (o: Partial<Record<TermKey, string | number>>): Terms =>
   Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, quote: String(value) }]))
@@ -103,5 +103,52 @@ describe('a quote has to be about its term', () => {
     const t = 'eight hours per day, with Friday off'
     expect(verifyTerms({ daysPerWeek: { value: 6, quote: 'with Friday off' } }, t).daysPerWeek?.check).toBeUndefined()
     expect(verifyTerms({ daysPerWeek: { value: 5, quote: 'with Friday off' } }, t).daysPerWeek?.check).toBe(true)
+  })
+})
+
+describe('pay with allowances', () => {
+  const s = 'Basic wage SAR 1,100 per month plus food allowance SAR 200 per month and transport SAR 50. Total salary AED 1,200 including food 200.'
+  const basic = { value: 1100, quote: 'Basic wage SAR 1,100 per month' }, food = { value: 200, quote: 'food allowance SAR 200 per month' }
+  it('adds each allowance once', () => {
+    const out = addAllowances({ payAmount: basic, basicPay: basic }, [food, food, { value: 50, quote: 'transport SAR 50' }], s)
+    expect(out.payAmount).toEqual({ value: 1350, quote: 'Basic wage SAR 1,100 per month + food allowance SAR 200 per month + transport SAR 50' })
+    expect(out.basicPay?.value).toBe(1100)
+  })
+  it('leaves a written total alone', () => {
+    const total = { value: 1200, quote: 'Total salary AED 1,200' }
+    expect(addAllowances({ payAmount: total }, [{ value: 200, quote: 'including food 200' }], s).payAmount).toEqual(total)
+    expect(addAllowances({ payAmount: total, basicPay: { value: 1000, quote: 'x' } }, [food], s).payAmount).toEqual(total)
+  })
+  it('ignores an allowance the paper does not have', () => {
+    expect(addAllowances({ payAmount: basic }, [{ value: 300, quote: 'housing 300' }, { value: 999, quote: 'food allowance SAR 200 per month' }], s).payAmount).toEqual(basic)
+  })
+  it('accepts a shortened quote and 48 hours a week at 8 a day', () => {
+    const t = 'The First Party shall bear the cost of the visa and the air ticket. 48 hours per week, 8 hours per day'
+    const out = verifyTerms({ ticket: { value: 'employer', quote: 'The First Party shall bear the cost of the ... air ticket' }, hoursPerDay: { value: 8, quote: '8 hours per day' }, daysPerWeek: { value: 6, quote: '48 hours per week' } }, t)
+    expect(Object.values(out).some((x) => x.check)).toBe(false)
+  })
+})
+
+describe('short quotes', () => {
+  const paper = '12. Position: Steel Fixer. Basic salary QAR 1,200 per month and food allowance QAR 300 per month.\n13. The contract is for 24 months with probation of\n3 months. The passport stays with the employee.\nपासपोर्ट कर्मचारी के पास रहेगा'
+  it('are read with the sentence they sit in', () => {
+    const out = verifyTerms({ basicPay: { value: 1200, quote: 'QAR 1,200' }, probationMonths: { value: 3, quote: '3 months' }, passport: { value: 'worker', quote: 'stays with the employee' } }, paper)
+    expect(out.basicPay).toEqual({ value: 1200, quote: 'Basic salary QAR 1,200 per month and food allowance QAR 300 per month.' })
+    expect(out.probationMonths?.quote).toContain('probation of 3 months')
+    expect(out.passport).toEqual({ value: 'worker', quote: 'The passport stays with the employee.' })
+    expect(verifyTerms({ passport: { value: 'worker', quote: 'कर्मचारी के पास रहेगा' } }, paper).passport?.quote).toBe('पासपोर्ट कर्मचारी के पास रहेगा')
+  })
+  it('still prove nothing when their sentence is about something else', () => {
+    expect(verifyTerms({ ticket: { value: 'worker', quote: 'stays with the employee' }, leaveDays: { value: 24, quote: '24 months' } }, paper)).toEqual({})
+    expect(sentenceAround('200', 'QAR 1,200 food', () => true)).toBeNull()
+  })
+  it('an allowance adds to the pay and shows who pays for food', () => {
+    const out = addAllowances({ basicPay: { value: 1200, quote: 'Basic salary QAR 1,200' } }, [{ value: 300, quote: 'QAR 300 per month' }], paper)
+    expect(out.payAmount?.value).toBe(1500); expect(out.food?.value).toBe('employer')
+  })
+  it('money cut for food is not an allowance', () => {
+    const s = 'Salary AED 1,000. AED 200 is deducted for food.'
+    const t = { payAmount: { value: 1000, quote: 'Salary AED 1,000' } }
+    expect(addAllowances(t, [{ value: 200, quote: 'AED 200' }], s)).toEqual(t)
   })
 })

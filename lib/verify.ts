@@ -1,6 +1,6 @@
 import { TERMS, TERM_KEYS, toLatinDigits, type Term, type TermKey, type TermSpec, type Terms } from './terms'
 
-const squash = (s: string) => toLatinDigits(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+const squash = (s: string) => toLatinDigits(s).normalize('NFKC').toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
 
 const WORD_NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -50,6 +50,18 @@ const otherScript = /[^\p{Script=Latin}\p{Script=Devanagari}\p{Script=Common}\p{
 export function isAbout(key: TermKey, quote: string): boolean {
   const want = ABOUT[key]
   return !want || (key !== 'basicPay' && otherScript.test(quote)) || want.test(plain(quote))
+}
+
+/** The sentence of the paper a short quote sits in, so "3 months" can be seen to be about probation. Photos break lines anywhere, so the line before may join in. */
+export function sentenceAround(quote: string, source: string, wanted: (sentence: string) => boolean): string | null {
+  const q = squash(quote)
+  if (!q) return null
+  const lines = source.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  const holds = (s: string) => ` ${squash(s)} `.includes(` ${q} `) && wanted(s)
+  const sentences = (s: string) => s.split(/(?<=[.;!?।])\s+|(?<=।)/).map((x) => x.trim())
+  for (const line of lines) for (const s of sentences(line)) if (s.length <= 300 && holds(s)) return s
+  for (let i = 1; i < lines.length; i++) for (const s of sentences(`${lines[i - 1]} ${lines[i]}`)) if (s.length <= 300 && holds(s)) return s
+  return null
 }
 
 const RIYAL: Record<string, string> = { QA: 'QAR', SA: 'SAR', OM: 'OMR' }
@@ -103,11 +115,14 @@ export function verifyTerms(terms: Terms, source: string): Terms {
     const term = terms[key]
     if (!term) continue
     const quote = squash(term.quote)
-    if (!quote || !isAbout(key, term.quote)) continue
+    if (!quote) continue
+    const shown = isAbout(key, term.quote) ? term.quote : sentenceAround(term.quote, source, (s) => isAbout(key, s))
+    if (!shown) continue
     const spec: TermSpec = TERMS[key]
-    let ok = hay.includes(quote)
-    if (ok && spec.kind === 'number') ok = numberIsInQuote(key, Number(term.value), term.quote)
-    const next: Term = { value: term.value, quote: term.quote }
+    // A model shortens long clauses with dots; then every piece has to be there.
+    let ok = term.quote.split(/\.{3}|…/).map(squash).filter(Boolean).every((part) => hay.includes(part))
+    if (ok && spec.kind === 'number') ok = numberIsInQuote(key, Number(term.value), term.quote) || (key === 'daysPerWeek' && !!out.hoursPerDay && !out.hoursPerDay.check && numbersIn(term.quote).includes(Number(term.value) * Number(out.hoursPerDay.value)))
+    const next: Term = { value: term.value, quote: shown }
     if (!ok) next.check = true
     out[key] = next
   }
@@ -115,5 +130,40 @@ export function verifyTerms(terms: Terms, source: string): Terms {
     const code = currencyIn(out.payAmount.quote, out.country?.value as string | undefined)
     if (code) out.currency = { value: code, quote: out.payAmount.quote, ...(out.payAmount.check ? { check: true } : {}) }
   }
+  return out
+}
+
+export interface Allowance { value: number; quote: string }
+const WHOLE = /total|includ|inclusive|all ?in|gross|कुल|सहित|मिलाकर|समेत/
+const EXTRA = /allow|bhatt|भत्त|food|meal|khaa?n|खान|भोजन|room|hous|accomm?od|आवास|transport|travel|यातायात/
+
+/**
+ * "Basic 1,100 plus food 200" is 1,300 a month, and the employer pays for the food.
+ * The model copies the figures; the sum is done here, once, where it can be tested.
+ */
+export function addAllowances(terms: Terms, allowances: Allowance[], source: string): Terms {
+  const seen = new Set<string>()
+  const add = allowances.flatMap((a) => {
+    const about = (s: string) => (otherScript.test(s) || EXTRA.test(plain(s))) && !ABOUT.deductions!.test(plain(s))
+    if (!(a.value > 0) || !Number.isFinite(a.value) || !numbersIn(a.quote).includes(a.value)) return []
+    const sentence = sentenceAround(a.quote, source, about), quote = about(a.quote) ? a.quote : sentence
+    const id = `${a.value} ${squash(sentence ?? '')}`
+    if (!sentence || !quote || seen.has(id)) return []
+    seen.add(id)
+    return [{ value: a.value, quote }]
+  })
+  if (!add.length) return terms
+  const out: Terms = { ...terms }
+  for (const key of ['food', 'housing'] as const) {
+    const paid = add.find((a) => !otherScript.test(a.quote) && ABOUT[key]!.test(plain(a.quote)))
+    if (paid && !out[key]) out[key] = { value: 'employer', quote: paid.quote }
+  }
+  const pay = terms.payAmount ?? terms.basicPay
+  if (!pay || (terms.basicPay && terms.basicPay.value !== pay.value)) return out
+  const whole = sentenceAround(pay.quote, source, (s) => WHOLE.test(plain(s)))
+  if (whole || !numbersIn(pay.quote).includes(Number(pay.value))) return out
+  const value = add.reduce((sum, a) => sum + a.value, Number(pay.value))
+  const quotes = [pay.quote, ...add.map((a) => a.quote).filter((q) => !squash(pay.quote).includes(squash(q)))]
+  out.payAmount = { value, quote: quotes.join(' + ').slice(0, 400), ...(pay.check ? { check: true } : {}) }
   return out
 }

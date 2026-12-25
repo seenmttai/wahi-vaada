@@ -5,11 +5,11 @@ import { POST as records } from '@/app/api/records/route'
 import { familyKey, newSecret } from '@/lib/link'
 import { setRpc, type Rpc } from '@/lib/server/db'
 import { start } from '@/lib/server/local-db'
-import { firstOf, joinPages, setAsk } from '@/lib/server/reader'
+import { firstOf, setModel } from '@/lib/server/reader'
 
 let db: Rpc
 beforeAll(async () => { db = await start() })
-beforeEach(() => { setRpc(db); setAsk(null) })
+beforeEach(() => { setRpc(db); setModel(null) })
 
 const H = { origin: 'http://app.test', host: 'app.test' }
 const call = (body: object, headers: Record<string, string> = {}) =>
@@ -75,23 +75,23 @@ const sendText = (text: string, kind = 'promise', ip = '1.1.1.1') => {
 
 describe('reading', () => {
   it('returns only what the text supports', async () => {
-    setAsk(async () => ({ text: '', terms: { payAmount: { value: 1800, quote: 'salary 1800' }, hoursPerDay: { value: 8, quote: 'duty 8 hours' }, food: { value: 'employer', quote: '' } } }))
+    setModel({ findTerms: async () => [{ term: 'payAmount', value: '1800', quote: 'salary 1800' }, { term: 'hoursPerDay', value: '8', quote: 'duty 8 hours' }, { term: 'food', value: 'employer', quote: '' }, { term: 'constructor', value: 'x', quote: 'salary' }, null] })
     const r = await (await sendText('Electrician salary 1800 dirham')).json()
     expect(r.terms.payAmount).toEqual({ value: 1800, quote: 'salary 1800' })
     expect(r.terms.hoursPerDay.check).toBe(true)
     expect(r.terms.food).toBeUndefined()
   })
   it('survives a model that answers nonsense', async () => {
-    setAsk(async () => undefined)
+    setModel({ findTerms: async () => 'sorry' })
     expect(await (await sendText('some message here')).json()).toEqual({ terms: {}, found: 0 })
   })
   it('gives a clear error when the model is busy', async () => {
-    setAsk(async () => { throw Object.assign(new Error(), { name: 'ThrottlingException' }) })
+    setModel({ findTerms: async () => { throw Object.assign(new Error(), { name: 'ThrottlingException' }) } })
     const r = await sendText('some message here'); expect(r.status).toBe(503); expect((await r.json()).error).toBe('busy')
   })
   it('checks what is sent before paying for a reading', async () => {
     let asked = 0
-    setAsk(async () => { asked++; return {} })
+    setModel({ copyPage: async () => { asked++; return '' }, findTerms: async () => { asked++; return [] } })
     expect((await sendText('hi')).status).toBe(400)
     expect((await sendText('x'.repeat(12_001))).status).toBe(413)
     expect((await sendText('long enough text', 'other')).status).toBe(400)
@@ -100,7 +100,7 @@ describe('reading', () => {
     expect(asked).toBe(0)
   })
   it('stops one visitor after the daily limit, and not the next one', async () => {
-    setAsk(async () => ({}))
+    setModel({ findTerms: async () => [] })
     let last = 200
     for (let i = 0; i < 41; i++) last = (await sendText('long enough text', 'promise', '9.9.9.9')).status
     expect(last).toBe(429)
@@ -108,7 +108,7 @@ describe('reading', () => {
   })
 })
 
-describe('waiting and pages', () => {
+describe('waiting, and papers with many pages', () => {
   it('starts a second call when the first stalls, and never waits for ever', async () => {
     let n = 0
     expect(await firstOf(() => (++n === 1 ? new Promise<string>(() => {}) : Promise.resolve('second')), 10, 500)).toBe('second')
@@ -120,8 +120,12 @@ describe('waiting and pages', () => {
     await expect(firstOf(async () => { n++; throw new Error('no') }, 5, 100)).rejects.toThrow('no')
     await new Promise((r) => setTimeout(r, 20)); expect(n).toBe(2)
   })
-  it('joins pages and asks the person when they disagree', () => {
-    const out = joinPages([{ payAmount: { value: 1200, quote: 'a' }, food: { value: 'worker', quote: 'x', check: true } }, { payAmount: { value: 1000, quote: 'b' }, food: { value: 'employer', quote: 'y' }, leaveDays: { value: 30, quote: 'c' } }])
-    expect(out).toEqual({ payAmount: { value: 1200, quote: 'a', check: true }, food: { value: 'employer', quote: 'y' }, leaveDays: { value: 30, quote: 'c' } })
+  it('reads every page, in order, as one paper', async () => {
+    let seen = ''
+    setModel({ copyPage: async (p) => { await new Promise((r) => setTimeout(r, p.bytes[3] === 1 ? 20 : 1)); return `page ${p.bytes[3]}` }, findTerms: async (_, text) => { seen = text; return [] } })
+    const f = new FormData(); f.set('kind', 'contract')
+    for (const n of [1, 2, 3]) f.append('photo', new File([new Uint8Array([0xff, 0xd8, 0xff, n])], 'p.jpg'))
+    expect((await read(new Request('http://app.test/api/read', { method: 'POST', headers: H, body: f }))).status).toBe(200)
+    expect(seen).toBe('page 1\npage 2\npage 3')
   })
 })

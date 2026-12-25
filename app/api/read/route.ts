@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    if (!(await firstOf(() => rpc<boolean>('take_reading', { p_bucket: visitorTag(req), p_each: EACH, p_all: ALL }), 3_000, 9_000))) return fail('limit', 429)
+    if (!(await firstOf(() => rpc<boolean>('take_reading', { p_bucket: visitorTag(req), p_each: EACH, p_all: ALL }), 3_000, 8_000))) return fail('limit', 429)
   } catch (e) {
     // Without the counter nothing stops a runaway bill, so reading waits; typing the terms by hand still works.
     console.error('counter_failed', (e as Error).name)
