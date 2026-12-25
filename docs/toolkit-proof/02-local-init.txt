@@ -1,0 +1,6 @@
+$ aws amplifygen3 local init --type fullstack --app wahi-vaada
+Installing @aws-amplifygen3/auth-js, @aws-amplifygen3/postgrest-js, @aws-amplifygen3/db-js...
+Installing @aws-amplifygen3/adapter-nextjs...
+Using an AI coding agent? Install the Amplify Gen 3 skill so the agent knows the Gen 3 commands and config:
+  aws agent-toolkit add-skill --skill-name aws-amplify
+{"ok": true, "data": {"app": "wahi-vaada", "type": "fullstack", "config": "amplify.jsonc (created)", "path": "~/development/wahi-vaada", "client_sdk": "installed @aws-amplifygen3/auth-js, @aws-amplifygen3/postgrest-js, @aws-amplifygen3/db-js", "adapter": "installed @aws-amplifygen3/adapter-nextjs@^1.1.1"}, "next_steps": ["Add SQL files to migrations/", "aws amplifygen3 local run", "aws amplifygen3 deploy"]}

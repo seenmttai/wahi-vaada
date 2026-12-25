@@ -1,0 +1,21 @@
+{
+  "name": "wahi-vaada",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  // No accounts: a worker opens a folder with a secret link, so sign-up is switched off.
+  "backend": {
+    "auth": {
+      "appName": "Wahi Vaada",
+      "emailAndPassword": {
+        "enabled": false
+      }
+    }
+  }
+}

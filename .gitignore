@@ -1,0 +1,14 @@
+node_modules/
+.next/
+/.amplify/
+.secrets/
+amplify.local.json
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+/video/out/
+.DS_Store
+
+/amplify.local.json
