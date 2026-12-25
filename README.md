@@ -1,6 +1,6 @@
 # Wahi Vaada (वही वादा, "the same promise")
 
-**Is the contract the same as the promise?**
+**Is the contract the same as the promise?** Try it: https://wahi-vaada.amplify.app
 
 A worker in India is promised a job abroad on WhatsApp: electrician, 1,800 dirhams, food and room free. Weeks later a contract arrives in English. It says helper, 1,200 dirhams, food not included. Wahi Vaada puts the two side by side before anyone signs.
 
@@ -16,12 +16,17 @@ The AI does one small job, and ordinary code does the rest.
 
 | Step | Who does it | Where |
 | --- | --- | --- |
-| Copy each term out of the paper, with the words it came from | Qwen3-VL on Amazon Bedrock | `lib/server/reader.ts` |
-| Check that those words, and the number, are really in the typed text; mark it if not | Code | `lib/verify.ts` |
+| Copy the words off a photographed page | Qwen3-VL on Amazon Bedrock | `lib/server/reader.ts` |
+| List the terms in those words, each with the sentence that states it | The same model, in a second call that sees only text | `lib/server/reader.ts` |
+| Check that the sentence and the number are really there and are about that term; add up allowances | Code | `lib/verify.ts` |
 | Confirm or correct every line | The worker | `components/review.tsx` |
-| Compare the two papers and do the sums | Code | `lib/compare.ts` |
+| Compare the two papers | Code | `lib/compare.ts` |
 
-It never compares two currencies, and it says "not written" instead of guessing. For a photo there is no typed text to check against, so the worker's own check matters most there.
+It never compares two currencies, and it says "not written" instead of guessing. For a photo, the quote is checked against the model's own copy of the page, and that copy can be wrong. So the worker's check matters most there.
+
+### How well it reads
+
+`scripts/readings.mjs` sends 14 made-up papers to the real reader and compares the answers with what the papers say: English, Hindi, Tamil and Bengali photos, two of them tilted and dim, a crowded page, chat messages in Hindi and Hinglish, a shopping list, and a message with a planted order to the AI. On 25 December 2026, on the live site: 127 terms right, 0 missed, 2 wrong. One was a job title misread from a Bengali photo. The other was already marked for the person to check. A photo takes 10 to 18 seconds, and a very dense four-page contract took 37.
 
 ## Privacy
 
@@ -69,7 +74,7 @@ aws amplifygen3 deploy
 
 ## Known limits
 
-- The reader makes mistakes, more often with handwriting and blurred photos. That is why nothing is saved until the worker has checked it.
+- The reader makes mistakes. The test papers are printed samples; handwriting and real contracts have not been tested yet. That is why nothing is saved until the worker has checked it.
 - Rules shown in the app were read on official pages on 25 December 2026 (`lib/facts.ts`). Official Indian pages give two different limits for the agent's fee, and the app says so. Only the UAE's own rules are covered so far.
 - `npm audit` reports alerts in `better-auth`, a package inside the AWS SDK, about phone-number sign-up. This app has no sign-up.
 

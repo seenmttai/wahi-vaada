@@ -1,0 +1,1 @@
+$ aws amplifygen3 deploy -e production
