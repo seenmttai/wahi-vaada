@@ -51,7 +51,7 @@ button:disabled { opacity: .55; cursor: default; }
 .switch button { border: 0; background: none; border-radius: 9px; min-height: 48px; font-weight: 600; cursor: pointer; } .switch button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 3px #14213d33; }
 textarea, .input input, select, .manual { width: 100%; background: #fff; border: 1.5px solid #8792aa; border-radius: 10px; padding: 10px 14px; min-height: 50px; } textarea { resize: vertical; display: block; }
 .drop { display: flex; align-items: center; justify-content: center; min-height: 110px; border: 2px dashed #8792aa; border-radius: 12px; font-weight: 600; color: var(--go); cursor: pointer; } .sr:focus-visible ~ .drop { outline: 3px solid var(--go); outline-offset: 2px; }
-.pages { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; } .pages li { position: relative; } .pages img, .pdf { width: 104px; height: 138px; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; font-weight: 800; background: var(--bg); }
+.pages { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; } .pages li { position: relative; } .pages img { width: 104px; height: 138px; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; font-weight: 800; background: var(--bg); }
 .pages button { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; background: var(--ink); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
 .sample { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 

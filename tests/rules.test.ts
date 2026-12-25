@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compareTerms, monthlyPay, sameText, type Comparison } from '@/lib/compare'
 import { parseTerms, redact, toLatinDigits, type TermKey, type Terms } from '@/lib/terms'
-import { numbersIn, verifyTerms } from '@/lib/verify'
+import { numbersIn, verifyTerms, currencyIn, isAbout } from '@/lib/verify'
 
 const t = (o: Partial<Record<TermKey, string | number>>): Terms =>
   Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value, quote: String(value) }]))
@@ -78,5 +78,30 @@ describe('comparing', () => {
   it('matches names written differently', () => {
     expect(sameText('Al Noor Contracting LLC', 'AL NOOR CONTRACTING')).toBe(true); expect(sameText('Electrician', 'Helper')).toBe(false)
     expect(sameText('इलेक्ट्रीशियन', 'इलेक्ट्रीशियन')).toBe(true)
+  })
+})
+
+describe('a quote has to be about its term', () => {
+  const s = 'Kuwait helper job, 90 KD, jaldi bolo. Visa free. पासपोर्ट: कर्मचारी के पास रहेगा. மாத சம்பளம்: 1,700 ரிங்கிட்'
+  it('throws away a real sentence that says nothing about the term', () => {
+    const out = verifyTerms({ ticket: { value: 'employer', quote: 'Kuwait helper job, 90 KD, jaldi bolo' }, passport: { value: 'worker', quote: 'Visa free' }, basicPay: { value: 90, quote: '90 KD' } }, s)
+    expect(out).toEqual({})
+  })
+  it('keeps one that does, in Hindi and English', () => {
+    const out = verifyTerms({ visaCost: { value: 'employer', quote: 'Visa free' }, passport: { value: 'worker', quote: 'पासपोर्ट: कर्मचारी के पास रहेगा' } }, s)
+    expect(Object.keys(out)).toEqual(['visaCost', 'passport'])
+  })
+  it('knows 80 फ़ीस with and without the dot under the letter', () => {
+    for (const q of ['एजेंट फ़ीस', 'फीस', 'फ़ीस']) expect(isAbout('agentFee', q)).toBe(true)
+  })
+  it('names the currency from the words when the model did not', () => {
+    expect(verifyTerms({ payAmount: { value: 90, quote: '90 KD' } }, s).currency?.value).toBe('KWD')
+    expect(currencyIn('160 रियाल महीना', 'OM')).toBe('OMR')
+    expect(currencyIn('1000 riyal', undefined)).toBeNull()
+  })
+  it('counts a named day off', () => {
+    const t = 'eight hours per day, with Friday off'
+    expect(verifyTerms({ daysPerWeek: { value: 6, quote: 'with Friday off' } }, t).daysPerWeek?.check).toBeUndefined()
+    expect(verifyTerms({ daysPerWeek: { value: 5, quote: 'with Friday off' } }, t).daysPerWeek?.check).toBe(true)
   })
 })

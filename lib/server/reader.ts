@@ -5,7 +5,7 @@ import { TERMS, TERM_KEYS, parseTerms, type TermSpec, type Terms } from '../term
 import { verifyTerms } from '../verify'
 
 export type PaperKind = 'promise' | 'contract'
-export interface Photo { bytes: Uint8Array; format: 'jpeg' | 'png' | 'webp' | 'pdf' }
+export interface Photo { bytes: Uint8Array; format: 'jpeg' | 'png' | 'webp' }
 export interface Reading { terms: Terms; found: number }
 
 export class ReadError extends Error {
@@ -29,7 +29,7 @@ function toolSchema(): Json {
   return {
     type: 'object',
     properties: {
-      text: { type: 'string', description: 'For photos and PDFs: every readable word of the paper, in its own language, line by line. For typed text: leave empty' },
+      text: { type: 'string', description: 'For photos: every readable word of the paper, in its own language, line by line. For typed text: leave empty' },
       terms: { type: 'object', properties: terms },
     },
     required: ['text', 'terms'],
@@ -55,13 +55,11 @@ const bedrock = () => (client ??= new BedrockRuntimeClient({
 }))
 
 async function askModel(kind: PaperKind, text: string, photos: Photo[], signal: AbortSignal): Promise<unknown> {
-  const content: ContentBlock[] = photos.map((p, i) => p.format === 'pdf'
-    ? { document: { format: 'pdf', name: `paper ${i + 1}`, source: { bytes: p.bytes } } }
-    : { image: { format: p.format, source: { bytes: p.bytes } } })
+  const content: ContentBlock[] = photos.map((p) => ({ image: { format: p.format, source: { bytes: p.bytes } } }))
   const what = kind === 'promise' ? 'what the worker was promised' : 'the contract the worker was given'
-  content.push({ text: photos.length ? `The file${photos.length > 1 ? 's show' : ' shows'} ${what}. Copy the text, then report its terms.` : `This is ${what}:\n<document>\n${text}\n</document>\nReport its terms.` })
+  content.push({ text: photos.length ? `The photo${photos.length > 1 ? 's show' : ' shows'} ${what}. Copy the text, then report its terms.` : `This is ${what}:\n<document>\n${text}\n</document>\nReport its terms.` })
   const out = await bedrock().send(new ConverseCommand({
-    modelId: process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? 'us.amazon.nova-2-lite-v1:0',
+    modelId: process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? 'qwen.qwen3-vl-235b-a22b',
     system: [{ text: INSTRUCTIONS }],
     messages: [{ role: 'user', content }],
     inferenceConfig: { maxTokens: 6000, temperature: 0 },
@@ -70,6 +68,7 @@ async function askModel(kind: PaperKind, text: string, photos: Photo[], signal: 
       toolChoice: { tool: { name: 'report_terms' } },
     },
   }), { abortSignal: signal })
+  console.log('reading_tokens', out.usage?.inputTokens, out.usage?.outputTokens, out.metrics?.latencyMs) // counts only
   return out.output?.message?.content?.find((c) => c.toolUse)?.toolUse?.input
 }
 

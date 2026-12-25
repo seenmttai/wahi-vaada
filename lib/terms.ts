@@ -39,7 +39,7 @@ export const TERMS = {
   probationMonths: { kind: 'number', min: 0, max: 24, ask: 'Probation in months' },
   deductions: { kind: 'number', min: 0, max: 100000000, ask: 'Money cut from pay each period for any reason (food, room, visa recovery), in the pay currency' },
   passport: { kind: 'choice', choices: ['worker', 'employer'], ask: 'Who keeps the passport' },
-  agentFee: { kind: 'number', min: 0, max: 100000000, ask: 'Money the worker pays the recruiting agent, in Indian rupees (1 lakh = 100000)' },
+  agentFee: { kind: 'number', min: 0, max: 100000000, ask: 'Money the worker pays the recruiting agent, also called service charge or processing fee, in Indian rupees (1 lakh = 100000)' },
 } as const satisfies Record<string, TermSpec>
 
 export type TermKey = keyof typeof TERMS

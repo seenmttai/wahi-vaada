@@ -16,7 +16,7 @@ The AI does one small job, and ordinary code does the rest.
 
 | Step | Who does it | Where |
 | --- | --- | --- |
-| Copy each term out of the paper, with the words it came from | Amazon Nova on Amazon Bedrock | `lib/server/reader.ts` |
+| Copy each term out of the paper, with the words it came from | Qwen3-VL on Amazon Bedrock | `lib/server/reader.ts` |
 | Check that those words, and the number, are really in the typed text; mark it if not | Code | `lib/verify.ts` |
 | Confirm or correct every line | The worker | `components/review.tsx` |
 | Compare the two papers and do the sums | Code | `lib/compare.ts` |
@@ -64,8 +64,8 @@ aws amplifygen3 deploy
 | Variable | What it does | Default |
 | --- | --- | --- |
 | `VISITOR_SALT` | Secret. Makes the daily reading counter anonymous | none, set one |
-| `BEDROCK_MODEL_ID` | Which model reads | `us.amazon.nova-2-lite-v1:0` |
-| `READS_PER_VISITOR` / `READS_PER_DAY` | Daily limits that cap the bill | 40 / 1500 |
+| `BEDROCK_MODEL_ID` | Which model reads | `qwen.qwen3-vl-235b-a22b` |
+| `READS_PER_VISITOR` / `READS_PER_DAY` | Daily limits that cap the bill | 40 / 500 |
 
 ## Known limits
 

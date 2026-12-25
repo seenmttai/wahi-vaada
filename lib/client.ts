@@ -26,8 +26,7 @@ export function readPaper(kind: 'promise' | 'contract', text: string, files: Fil
 }
 
 /** Phone photos are 3 to 12 MB. Text stays readable at 2000 px, and slow connections can send that. */
-export async function shrink(file: File): Promise<File> {
-  if (file.type === 'application/pdf') return file
+async function shrink(file: File): Promise<File> {
   let bmp: ImageBitmap
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch { throw new ApiError('not_a_photo') }
   const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height))
@@ -35,9 +34,41 @@ export async function shrink(file: File): Promise<File> {
   c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale)
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
   bmp.close()
+  return toPhoto(c)
+}
+async function toPhoto(c: HTMLCanvasElement): Promise<File> {
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.82))
   if (!blob) throw new ApiError('not_a_photo')
   return new File([blob], 'page.jpg', { type: 'image/jpeg' })
+}
+
+/** One photo per page, so the person sees what is read and every paper is read the same way. */
+export async function toPhotos(file: File, room: number): Promise<File[]> {
+  if (file.type !== 'application/pdf') {
+    if (room < 1) throw new ApiError('too_big')
+    return [await shrink(file)]
+  }
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  pdfjs.GlobalWorkerOptions.workerPort ??= new Worker(new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url), { type: 'module' })
+  let task
+  try {
+    task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true })
+    const doc = await task.promise
+    if (doc.numPages > room) throw new ApiError('too_big')
+    const out: File[] = []
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n)
+      const size = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: Math.min(3, 2000 / Math.max(size.width, size.height)) })
+      const c = document.createElement('canvas')
+      c.width = Math.round(viewport.width); c.height = Math.round(viewport.height)
+      await page.render({ canvas: c, viewport }).promise
+      out.push(await toPhoto(c))
+    }
+    return out
+  } catch (e) {
+    throw e instanceof ApiError ? e : new ApiError('unreadable')
+  } finally { await task?.destroy() }
 }
 
 /** Which folders were saved on this phone. Only the phone knows. */

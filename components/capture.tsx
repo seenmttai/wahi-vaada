@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ApiError, readPaper, shrink } from '@/lib/client'
+import { ApiError, readPaper, toPhotos } from '@/lib/client'
 import { hex256 } from '@/lib/link'
 import { SAMPLE_MESSAGE } from '@/lib/sample'
 import type { Terms } from '@/lib/terms'
@@ -26,8 +26,7 @@ export function Capture({ kind, sample, onDone }: { kind: 'promise' | 'contract'
     setError(null)
     try {
       const next = [...files]
-      for (const f of list) next.push(await shrink(f))
-      if (next.length > 4) { setError('too_big'); return }
+      for (const f of list) next.push(...await toPhotos(f, 4 - next.length))
       setFiles(next)
     } catch (e) { say(e) }
     if (picker.current) picker.current.value = ''
@@ -92,16 +91,16 @@ function Pages({ files, busy, onRemove }: { files: File[]; busy: boolean; onRemo
   const { w } = useLang()
   const [urls, setUrls] = useState<string[]>([])
   useEffect(() => {
-    const made = files.map((f) => (f.type === 'application/pdf' ? '' : URL.createObjectURL(f)))
+    const made = files.map((f) => URL.createObjectURL(f))
     setUrls(made)
-    return () => made.forEach((u) => u && URL.revokeObjectURL(u))
+    return () => made.forEach((u) => URL.revokeObjectURL(u))
   }, [files])
   if (!files.length) return null
   return (
     <ul className="pages">
       {files.map((f, i) => (
         <li key={`${f.size}-${i}`}>
-          {urls[i] ? <img src={urls[i]} alt={`${i + 1}`} /> : <span className="pdf">PDF</span>}
+          {urls[i] && <img src={urls[i]} alt={`${i + 1}`} />}
           <button type="button" disabled={busy} onClick={() => onRemove(i)} aria-label={`${w.remove} ${i + 1}`}>×</button>
         </li>
       ))}
