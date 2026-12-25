@@ -77,17 +77,45 @@ export type Ask = typeof askModel
 let ask: Ask = askModel
 export function setAsk(next: Ask | null) { ask = next ?? askModel }
 
+/** A stalled call is rare but a person is waiting, so after a while a second one starts and the first answer wins. */
+export async function firstOf<T>(run: (signal: AbortSignal) => Promise<T>, secondAfter: number, giveUpAfter: number): Promise<T> {
+  const stop = new AbortController()
+  const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(giveUpAfter)])
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const first = run(limit)
+  const second = new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => run(limit).then(resolve, reject), secondAfter)
+    // A quick refusal (bad photo, no access) will not get better by asking again.
+    first.catch((e) => { clearTimeout(timer); reject(e) })
+  })
+  const late = new Promise<never>((_, reject) => limit.addEventListener('abort', () => reject(limit.reason), { once: true }))
+  try { return await Promise.race([Promise.any([first, second]).catch((e: AggregateError) => { throw e.errors[0] }), late]) } finally { clearTimeout(timer); stop.abort() }
+}
+
+/** Pages are read side by side. When two pages disagree the person is asked to look. */
+export function joinPages(pages: Terms[]): Terms {
+  const out: Terms = {}
+  for (const page of pages) for (const key of TERM_KEYS) {
+    const next = page[key], had = out[key]
+    if (!next) continue
+    if (!had || (had.check && !next.check)) out[key] = next
+    else if (!next.check && String(next.value).toLowerCase() !== String(had.value).toLowerCase() && TERMS[key].kind !== 'text') out[key] = { ...had, check: true }
+  }
+  return out
+}
+
 export async function readPaper(kind: PaperKind, text: string, photos: Photo[]): Promise<Reading> {
-  let raw: unknown
+  const pages = photos.length ? photos.map((p) => [p]) : [[]]
   try {
-    raw = await ask(kind, text, photos, AbortSignal.timeout(50_000))
+    const read = await Promise.all(pages.map((page) => firstOf((signal) => ask(kind, text, page, signal), 20_000, 45_000)))
+    const terms = joinPages(read.map((raw) => {
+      const report = (raw ?? {}) as { text?: unknown; terms?: unknown }
+      return verifyTerms(parseTerms(report.terms), photos.length ? String(report.text ?? '') : text)
+    }))
+    return { terms, found: Object.keys(terms).length }
   } catch (e) {
-    const name = (e as Error).name
+    const name = (e as Error)?.name ?? 'Unknown'
     console.error('read_failed', name) // never the text itself
     throw new ReadError(/Throttl|TooMany|Timeout|Abort|Unavailable/i.test(name) ? 'busy' : /Validation|ModelError/i.test(name) ? 'unreadable' : 'offline')
   }
-  const report = (raw ?? {}) as { text?: unknown; terms?: unknown }
-  const source = photos.length ? String(report.text ?? '') : text
-  const terms = verifyTerms(parseTerms(report.terms), source)
-  return { terms, found: Object.keys(terms).length }
 }

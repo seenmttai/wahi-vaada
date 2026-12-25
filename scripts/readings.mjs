@@ -85,7 +85,7 @@ await Promise.all(chosen.map(async (p) => {
     if (OUT) writeFileSync(`${OUT}/${p.name.replace(/\W+/g, '-')}.jpg`, bytes)
     form.append('photo', new Blob([bytes], { type: 'image/jpeg' }), 'paper.jpg')
   }
-  const t = Date.now(), res = await fetch(`${BASE}/api/read`, { method: 'POST', headers: { origin: BASE }, body: form }), body = await res.json()
+  const t = Date.now(), res = await fetch(`${BASE}/api/read`, { method: 'POST', headers: { origin: BASE }, body: form }), body = await res.json().catch(() => ({ error: 'not json' }))
   const lines = [], terms = body.terms ?? {}
   if (!res.ok) failed++, lines.push(`  FAILED ${res.status} ${JSON.stringify(body)}`)
   else for (const k of new Set([...Object.keys(p.want), ...Object.keys(terms)])) {

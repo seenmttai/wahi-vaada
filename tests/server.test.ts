@@ -5,7 +5,7 @@ import { POST as records } from '@/app/api/records/route'
 import { familyKey, newSecret } from '@/lib/link'
 import { setRpc, type Rpc } from '@/lib/server/db'
 import { start } from '@/lib/server/local-db'
-import { setAsk } from '@/lib/server/reader'
+import { firstOf, joinPages, setAsk } from '@/lib/server/reader'
 
 let db: Rpc
 beforeAll(async () => { db = await start() })
@@ -105,5 +105,23 @@ describe('reading', () => {
     for (let i = 0; i < 41; i++) last = (await sendText('long enough text', 'promise', '9.9.9.9')).status
     expect(last).toBe(429)
     expect((await sendText('long enough text', 'promise', '8.8.8.8')).status).toBe(200)
+  })
+})
+
+describe('waiting and pages', () => {
+  it('starts a second call when the first stalls, and never waits for ever', async () => {
+    let n = 0
+    expect(await firstOf(() => (++n === 1 ? new Promise<string>(() => {}) : Promise.resolve('second')), 10, 500)).toBe('second')
+    await expect(firstOf(() => new Promise(() => {}), 5, 30)).rejects.toMatchObject({ name: 'TimeoutError' })
+  })
+  it('does not ask twice after a quick answer or a quick refusal', async () => {
+    let n = 0
+    expect(await firstOf(async () => { n++; return 'ok' }, 5, 100)).toBe('ok')
+    await expect(firstOf(async () => { n++; throw new Error('no') }, 5, 100)).rejects.toThrow('no')
+    await new Promise((r) => setTimeout(r, 20)); expect(n).toBe(2)
+  })
+  it('joins pages and asks the person when they disagree', () => {
+    const out = joinPages([{ payAmount: { value: 1200, quote: 'a' }, food: { value: 'worker', quote: 'x', check: true } }, { payAmount: { value: 1000, quote: 'b' }, food: { value: 'employer', quote: 'y' }, leaveDays: { value: 30, quote: 'c' } }])
+    expect(out).toEqual({ payAmount: { value: 1200, quote: 'a', check: true }, food: { value: 'employer', quote: 'y' }, leaveDays: { value: 30, quote: 'c' } })
   })
 })

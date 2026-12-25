@@ -1,0 +1,13 @@
+✓ Created Bedrock integration 'reader'
+  Model:      qwen.qwen3-vl-235b-a22b
+✓ Connected to preview
+✓ Connected to production
+
+Note: this integration's environment variables and session policy are not
+available to the app until the environment is deployed again.
+
+Next:
+  Deploy preview to apply it:
+    aws amplifygen3 deploy --env preview
+  Deploy production to apply it:
+    aws amplifygen3 deploy --env production

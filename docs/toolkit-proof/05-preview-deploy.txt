@@ -1,0 +1,90 @@
+Deploying to App "wahi-vaada"
+→ Uploading files
+✓ Files uploaded in 2.1s
+
+DeploymentID qcv7zis1zu created in Environment preview!
+  Visit:    URL Pending
+  Monitor:  https://us-east-1.console.aws.amazon.com/amplifygen3/apps/wahi-vaada/deployments/preview/qcv7zis1zu
+The deployment URL will be shown once the deployment completes.
+  → Queued...
+  → In progress...
+2026-12-25T08:56:07.519000Z - [auth] LOG: validated: providers=none; trusted origins=default (the branch's own origin); OAuth callbacks: none; email=off
+2026-12-25T08:56:07.571000Z - [migrate] LOG: statement: -- A record is one worker's folder. The worker has a secret link that can add papers and delete,\n-- and can give family a second link that can only read. The database keeps just the SHA-256 of\n-- each, so a copy of the database opens nothing.\ncreate table public.records (\n  id          uuid primary key default gen_random_uuid(),\n  secret_hash text not null unique check (secret_hash ~ '^[0-9a-f]{64}$'),\n  view_hash   text not null unique check (view_hash ~ '^[0-9a-f]{64}$'),\n  created_at  timestamptz not null default now()\n);\n\n-- A paper is a promise or a contract, as terms and the words they came from. Photos are never stored.\ncreate table public.papers (\n  id          bigint generated always as identity primary key,\n  record_id   uuid not null references public.records(id) on delete cascade,\n  kind        text not null check (kind in ('promise', 'contract')),\n  terms       jsonb not null check (jsonb_typeof(terms) = 'object' and pg_column_size(terms) < 40000),\n  source_hash text check (source_hash ~ '^[0-9a-f]{64}$'),\n  created_at  timestamptz not null default clock_timestamp(),\n  prev_seal   text not null,\n  seal        text not null\n);\ncreate index papers_record_idx on public.papers (record_id, id);\n-- The first promise is the one that counts, so there is only ever one.\ncreate unique index papers_one_promise_idx on public.papers (record_id) where kind = 'promise';\n\n-- Photos read per day, per visitor and in total, so a public page cannot run up a bill.\ncreate table public.reading_counts (\n  day    date not null,\n  bucket text not null check (length(bucket) <= 64),\n  used   integer not null default 0,\n  primary key (day, bucket)\n);\n\n-- No grants and no policies for anon or authenticated: browsers never reach these tables.\nalter table public.records enable row level security;\nalter table public.papers enable row level security;\nalter table public.reading_counts enable row level security;\n\n-- Sealed means sealed, also for us: a saved paper cannot be edited, only deleted with its folder.\ncreate function public.refuse_paper_update() returns trigger language plpgsql set search_path = '' as $$\nbegin\n  raise exception 'A saved paper cannot be changed' using errcode = 'WV001';\nend $$;\ncreate trigger papers_no_update before update on public.papers\n  for each row execute function public.refuse_paper_update();\n\ncreate function public.paper_seal(prev text, kind text, terms jsonb, source_hash text, at timestamptz)\nreturns text language sql immutable set search_path = '' as $$\n  select encode(sha256(convert_to(\n    concat_ws(E'\n', prev, kind, terms::text, coalesce(source_hash, ''), extract(epoch from at)::text), 'UTF8')), 'hex')\n$$;\n\n-- Saves a promise (and opens the folder) or adds a contract to it.\ncreate function public.save_paper(p_secret_hash text, p_view_hash text, p_kind text, p_terms jsonb, p_source_hash text)\nreturns jsonb language plpgsql set search_path = '' as $$\ndeclare\n  rec  public.records;\n  prev text;\n  at   timestamptz := clock_timestamp();\n  s    text;\nbegin\n  if p_kind = 'promise' then\n    insert into public.records (secret_hash, view_hash) values (p_secret_hash, p_view_hash) returning * into rec;\n  else\n    select * into rec from public.records where secret_hash = p_secret_hash for update;\n    if not found then\n      return null;\n    end if;\n    if (select count(*) from public.papers where record_id = rec.id) >= 20 then\n      raise exception 'This folder is full' using errcode = 'WV002';\n    end if;\n  end if;\n  select seal into prev from public.papers where record_id = rec.id order by id desc limit 1;\n  prev := coalesce(prev, rec.id::text);\n  s := public.paper_seal(prev, p_kind, p_terms, p_source_hash, at);\n  insert into public.papers (record_id, kind, terms, source_hash, created_at, prev_seal, seal)\n    values (rec.id, p_kind, p_terms, p_source_hash, at, prev, s);\n  return jsonb_build_object('kind', p_kind, 'savedAt', at, 'seal', s);\nend $$;\n\n-- Opens a folder and re-comput...
+2026-12-25T08:56:07.607000Z - [migrate] NOTICE: amplify: row level security auto-enabled on public.records; add a policy or it returns no rows to anon/authenticated
+2026-12-25T08:56:07.647000Z - [migrate] NOTICE: amplify: row level security auto-enabled on public.papers; add a policy or it returns no rows to anon/authenticated
+2026-12-25T08:56:07.647000Z - [migrate] NOTICE: amplify: row level security auto-enabled on public.papers; add a policy or it returns no rows to anon/authenticated
+2026-12-25T08:56:07.681000Z - [migrate] NOTICE: amplify: row level security auto-enabled on public.reading_counts; add a policy or it returns no rows to anon/authenticated
+  ✓ Migrations applied in 22s (1 applied)
+2026-12-25T08:56:30.836188Z - > npm ci
+2026-12-25T08:56:38.013275Z - added 133 packages in 6s
+2026-12-25T08:56:38.013959Z - npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+2026-12-25T08:56:38.013965Z - npm warn install-scripts   esbuild@0.25.4 (postinstall: node install.js)
+2026-12-25T08:56:38.013968Z - npm warn install-scripts
+2026-12-25T08:56:38.013971Z - npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-25T08:56:41.240927Z - > npx @aws-amplifygen3/adapter-nextjs
+2026-12-25T08:56:41.658090Z - App directory: /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted
+2026-12-25T08:56:41.658250Z - Next.js version : 16.5.3
+2026-12-25T08:56:41.658656Z - ┌──────────────────────────────────┐
+2026-12-25T08:56:41.658662Z - │ OpenNext — Running Next.js build │
+2026-12-25T08:56:41.658664Z - └──────────────────────────────────┘
+2026-12-25T08:56:41.726684Z - > wahi-vaada@1.0.0 build
+2026-12-25T08:56:41.726693Z - > next build
+2026-12-25T08:56:41.914556Z - [1m[38;2;173;127;168m▲ Next.js 16.5.3[39m[22m (Turbopack)
+2026-12-25T08:56:42.020368Z - [37m[1m [22m[39m Applying modifyConfig from amplify-nextjs-adapter
+2026-12-25T08:56:42.022223Z - [32m[1m✓[22m[39m Running next.config.ts took 107ms
+2026-12-25T08:56:42.042239Z - [35m[1mAttention[22m[39m: Next.js now collects completely anonymous telemetry regarding usage.
+2026-12-25T08:56:42.042252Z - This information is used to shape Next.js' roadmap and prioritize features.
+2026-12-25T08:56:42.042254Z - You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+2026-12-25T08:56:42.042258Z - [36mhttps://nextjs.org/telemetry[39m
+2026-12-25T08:56:42.071333Z - [37m[1m [22m[39m Creating an optimized production build ...
+2026-12-25T08:56:45.585055Z - [32m[1m✓[22m[39m Compiled successfully in 3.5s
+2026-12-25T08:56:45.587859Z - [37m[1m [22m[39m Running TypeScript ...
+2026-12-25T08:56:46.142363Z - [37m[1m [22m[39m Finished TypeScript in 555ms ...
+2026-12-25T08:56:46.144544Z - [37m[1m [22m[39m Collecting page data using 3 workers ...
+2026-12-25T08:56:46.447582Z - [37m[1m [22m[39m Generating static pages using 3 workers (0/10) ...
+2026-12-25T08:56:46.466156Z - [37m[1m [22m[39m Generating static pages using 3 workers (2/10) 
+2026-12-25T08:56:46.666822Z - [37m[1m [22m[39m Generating static pages using 3 workers (4/10) 
+2026-12-25T08:56:46.667011Z - [37m[1m [22m[39m Generating static pages using 3 workers (7/10) 
+2026-12-25T08:56:46.686108Z - [32m[1m✓[22m[39m Generating static pages using 3 workers (10/10) in 240ms
+2026-12-25T08:56:46.689062Z - [37m[1m [22m[39m Finalizing page optimization ...
+2026-12-25T08:56:46.716540Z - [37m[1m [22m[39m Running onBuildComplete from amplify-nextjs-adapter
+2026-12-25T08:56:46.718442Z - [nextjs] Build complete. Next.js 16.5.3, build ID: 7LYGwJnCbxb9aNJnB-CcF
+2026-12-25T08:56:46.720355Z - [nextjs] Accepted native server trace at /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted/.next/next-server.js.nft.json.
+2026-12-25T08:56:46.720374Z - [nextjs] Validating source filepaths...
+2026-12-25T08:56:46.723671Z - [nextjs] Processing static assets...
+2026-12-25T08:56:46.746712Z - [nextjs] Copied 60 static asset(s) to /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted/.amplify/static
+2026-12-25T08:56:46.747612Z - [nextjs] Copied public/ assets to /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted/.amplify/static
+2026-12-25T08:56:46.747620Z - [nextjs] Generating compute bundle...
+2026-12-25T08:56:46.989848Z - [nextjs] Compute bundle generated at /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted/.amplify/compute/default
+2026-12-25T08:56:46.991860Z - [nextjs] Validating compute entrypoint closure...
+2026-12-25T08:56:46.992262Z - [nextjs] Validating bundle sizes...
+2026-12-25T08:56:47.000597Z - [nextjs] Generating hosting manifest...
+2026-12-25T08:56:47.025888Z - [nextjs] Validating output filepaths...
+2026-12-25T08:56:47.035597Z - [nextjs] Build complete. Amplify deployment artifacts ready at /tmp/build-agent/123dd7e8-3426-4489-aadf-10887482fd30/extracted/.amplify
+2026-12-25T08:56:47.133223Z - [4mRoute (app)[24m
+2026-12-25T08:56:47.133273Z - ┌ ○ /
+2026-12-25T08:56:47.133278Z - ├ ○ /_not-found
+2026-12-25T08:56:47.133281Z - ├ ○ /about
+2026-12-25T08:56:47.133283Z - ├ ƒ /api/health
+2026-12-25T08:56:47.133285Z - ├ ƒ /api/read
+2026-12-25T08:56:47.133286Z - ├ ƒ /api/records
+2026-12-25T08:56:47.133287Z - ├ ○ /example
+2026-12-25T08:56:47.133288Z - ├ ○ /folder
+2026-12-25T08:56:47.133290Z - ├ ○ /icon.svg
+2026-12-25T08:56:47.133292Z - └ ○ /rights
+2026-12-25T08:56:47.133435Z - ○  (Static)   prerendered as static content
+2026-12-25T08:56:47.133440Z - ƒ  (Dynamic)  server-rendered on demand
+2026-12-25T08:56:47.156233Z - Next.js build complete.
+  ✓ Built in 17s
+  ✓ Deployed in 10s
+  ✓ Deployment succeeded! (52s)
+
+DeploymentID qcv7zis1zu created in Environment preview!
+  Visit:    https://preview-tsuo--wahi-vaada.amplify.app
+  Monitor:  https://us-east-1.console.aws.amazon.com/amplifygen3/apps/wahi-vaada/deployments/preview/qcv7zis1zu
+A new URL can take up to a minute to reach every edge location, so the first visitors may see intermittent errors. No action is needed.
+✓ Backend READY on branch source-upload: 1 migration applied (20261225090000_create_records); /health answers 200 after 1s
+✓ https://preview-tsuo--wahi-vaada.amplify.app answers 200 after 3s
+Warning: Security lint NOT run: row level security on the migrated tables was not checked.
+  Why: The lint runs psql in the local backend image, and this machine has no verified one. Set AWS_AMPLIFY_LINT_PULL=1 to let a deploy pull it, or set AWS_AMPLIFY_PSQL_BIN to a psql 16+ on this machine.
+  Run it: aws amplifygen3 db lint --env preview

@@ -8,7 +8,7 @@ async function post<T>(url: string, body: BodyInit, headers?: HeadersInit): Prom
   let res: Response
   try { res = await fetch(url, { method: 'POST', body, headers }) } catch { throw new ApiError('network') }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error ?? (res.status === 413 ? 'too_big' : 'other'))
+  if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error ?? (res.status === 413 ? 'too_big' : res.status >= 502 ? 'busy' : 'other'))
   return data as T
 }
 const record = <T,>(body: object) => post<T>('/api/records', JSON.stringify(body), { 'content-type': 'application/json' })

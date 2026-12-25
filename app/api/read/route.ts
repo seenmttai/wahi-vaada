@@ -1,6 +1,6 @@
 import { rpc } from '@/lib/server/db'
 import { fail, json, sameOrigin, visitorTag } from '@/lib/server/http'
-import { ReadError, readPaper, type Photo } from '@/lib/server/reader'
+import { ReadError, firstOf, readPaper, type Photo } from '@/lib/server/reader'
 
 export const maxDuration = 60
 
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    if (!(await rpc<boolean>('take_reading', { p_bucket: visitorTag(req), p_each: EACH, p_all: ALL }))) return fail('limit', 429)
+    if (!(await firstOf(() => rpc<boolean>('take_reading', { p_bucket: visitorTag(req), p_each: EACH, p_all: ALL }), 3_000, 9_000))) return fail('limit', 429)
   } catch (e) {
     // Without the counter nothing stops a runaway bill, so reading waits; typing the terms by hand still works.
     console.error('counter_failed', (e as Error).name)
